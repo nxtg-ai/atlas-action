@@ -19,7 +19,7 @@ inputs:
     required: false
     default: '3.11'
   atlas-version:
-    description: 'nxtg-atlas package version. Use "latest" or pin (e.g. "0.2.0").'
+    description: 'nxtg-atlas version. Use "latest" (installs from git tag v0.3.0) or pin a PyPI version (e.g. "0.3.0" once published).'
     required: false
     default: 'latest'
   comment:
@@ -53,8 +53,14 @@ runs:
     - name: Install nxtg-atlas
       shell: bash
       run: |
+        # PyPI's nxtg-atlas==0.2.0 predates `atlas ci`; install from the
+        # tagged git release until 0.3.0 is on PyPI (tracked in atlas-action
+        # README + atlas NEXUS). Once PyPI is unblocked, "latest" will pull
+        # from PyPI directly.
         if [ "${{ inputs.atlas-version }}" = "latest" ]; then
-          pip install --quiet nxtg-atlas
+          pip install --quiet "git+https://github.com/nxtg-ai/repoatlas.git@v0.3.0"
+        elif [[ "${{ inputs.atlas-version }}" == git* || "${{ inputs.atlas-version }}" == http* ]]; then
+          pip install --quiet "${{ inputs.atlas-version }}"
         else
           pip install --quiet "nxtg-atlas==${{ inputs.atlas-version }}"
         fi
