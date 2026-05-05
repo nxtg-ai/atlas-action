@@ -1,0 +1,59 @@
+name: smoke
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  pull-requests: write
+  contents: read
+
+jobs:
+  dogfood:
+    name: dogfood atlas-action on its own repo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          atlas-version: latest
+
+  format-comment-tests:
+    name: format_comment.py — stdlib renderer tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Smoke-test format_comment.py
+        shell: bash
+        run: |
+          cat > /tmp/atlas-pass.json <<'EOF'
+          {
+            "status": "pass",
+            "portfolio": {"name": "demo", "health": 92, "grade": "A", "projects": 1, "test_files": 12, "loc": 4321},
+            "projects": [{"name": "demo", "health": 92, "grade": "A", "tests": 12, "loc": 4321}],
+            "violations": []
+          }
+          EOF
+          out=$(python format_comment.py /tmp/atlas-pass.json)
+          echo "$out"
+          echo "$out" | grep -q "PASS"
+          echo "$out" | grep -q "Atlas Portfolio Health"
+
+          cat > /tmp/atlas-fail.json <<'EOF'
+          {
+            "status": "fail",
+            "portfolio": {"name": "demo", "health": 40, "grade": "D", "projects": 1, "test_files": 0, "loc": 100},
+            "projects": [{"name": "demo", "health": 40, "grade": "D", "tests": 0, "loc": 100}],
+            "violations": [{"type": "portfolio_health", "threshold": 70, "actual": 40, "message": "Portfolio health 40% < 70% minimum"}]
+          }
+          EOF
+          out=$(python format_comment.py /tmp/atlas-fail.json)
+          echo "$out"
+          echo "$out" | grep -q "FAIL"
+          echo "$out" | grep -q "Violations"
+          echo "$out" | grep -q "Portfolio health 40%"

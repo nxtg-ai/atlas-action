@@ -1,0 +1,121 @@
+name: 'Atlas Portfolio Health'
+description: 'Scan a repository for tech stack, health score, and recommendations. Posts a sticky PR comment.'
+author: 'NextGen AI'
+branding:
+  icon: 'activity'
+  color: 'blue'
+
+inputs:
+  min-health:
+    description: 'Minimum portfolio health % (0-100). Action fails if below.'
+    required: false
+    default: '0'
+  min-project-health:
+    description: 'Minimum per-project health %. Action fails if any project falls below.'
+    required: false
+    default: '0'
+  python-version:
+    description: 'Python version used to install and run the atlas CLI.'
+    required: false
+    default: '3.11'
+  atlas-version:
+    description: 'nxtg-atlas package version. Use "latest" or pin (e.g. "0.2.0").'
+    required: false
+    default: 'latest'
+  comment:
+    description: 'Post a sticky PR comment with the health report. Set "false" for CI-gate-only mode.'
+    required: false
+    default: 'true'
+  github-token:
+    description: 'Token used to post PR comments. Defaults to the workflow token.'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  status:
+    description: 'pass | fail — overall CI gate result.'
+    value: ${{ steps.atlas.outputs.status }}
+  health:
+    description: 'Portfolio health percentage (0-100).'
+    value: ${{ steps.atlas.outputs.health }}
+  grade:
+    description: 'Portfolio grade letter (A, B+, B, C, D, F).'
+    value: ${{ steps.atlas.outputs.grade }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install nxtg-atlas
+      shell: bash
+      run: |
+        if [ "${{ inputs.atlas-version }}" = "latest" ]; then
+          pip install --quiet nxtg-atlas
+        else
+          pip install --quiet "nxtg-atlas==${{ inputs.atlas-version }}"
+        fi
+        atlas --help >/dev/null
+
+    - name: Run atlas health scan
+      id: atlas
+      shell: bash
+      env:
+        ATLAS_HOME: ${{ runner.temp }}/atlas-home
+      run: |
+        mkdir -p "$ATLAS_HOME"
+        export HOME="$ATLAS_HOME"
+        repo_name="${GITHUB_REPOSITORY##*/}"
+
+        atlas init --name "$GITHUB_REPOSITORY" >/dev/null
+        atlas add "$GITHUB_WORKSPACE" --name "$repo_name" >/dev/null
+
+        set +e
+        atlas ci \
+          --min-health "${{ inputs.min-health }}" \
+          --min-project-health "${{ inputs.min-project-health }}" \
+          --format json > "$ATLAS_HOME/atlas.json"
+        ci_exit=$?
+        set -e
+
+        cat "$ATLAS_HOME/atlas.json"
+
+        status=$(python -c "import json; print(json.load(open('$ATLAS_HOME/atlas.json'))['status'])")
+        health=$(python -c "import json; print(json.load(open('$ATLAS_HOME/atlas.json'))['portfolio']['health'])")
+        grade=$(python -c "import json; print(json.load(open('$ATLAS_HOME/atlas.json'))['portfolio']['grade'])")
+
+        echo "status=$status" >> "$GITHUB_OUTPUT"
+        echo "health=$health" >> "$GITHUB_OUTPUT"
+        echo "grade=$grade" >> "$GITHUB_OUTPUT"
+        echo "atlas-json=$ATLAS_HOME/atlas.json" >> "$GITHUB_OUTPUT"
+        echo "ci-exit=$ci_exit" >> "$GITHUB_OUTPUT"
+
+    - name: Format PR comment
+      if: github.event_name == 'pull_request' && inputs.comment == 'true'
+      id: format
+      shell: bash
+      env:
+        ATLAS_HOME: ${{ runner.temp }}/atlas-home
+      run: |
+        python "${{ github.action_path }}/format_comment.py" \
+          "$ATLAS_HOME/atlas.json" > "$ATLAS_HOME/comment.md"
+        echo "comment-path=$ATLAS_HOME/comment.md" >> "$GITHUB_OUTPUT"
+
+    - name: Post sticky PR comment
+      if: github.event_name == 'pull_request' && inputs.comment == 'true'
+      uses: marocchino/sticky-pull-request-comment@v2
+      with:
+        header: atlas-portfolio-health
+        path: ${{ steps.format.outputs.comment-path }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+
+    - name: Fail if CI gate violated
+      shell: bash
+      run: |
+        if [ "${{ steps.atlas.outputs.ci-exit }}" != "0" ]; then
+          echo "::error::atlas ci reported violations — see PR comment for details"
+          exit 1
+        fi
