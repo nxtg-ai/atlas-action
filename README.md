@@ -48,7 +48,7 @@ Fail the PR if portfolio health drops below 70%:
 | `min-health` | `0` | Fail action if portfolio health falls below this %. |
 | `min-project-health` | `0` | Fail action if any single project falls below this %. |
 | `python-version` | `3.11` | Python runtime used to install and run the atlas CLI. |
-| `atlas-version` | `latest` | `latest` installs from the `nxtg-ai/repoatlas` git tag `v0.3.0`. Pass a PyPI version (`0.3.0`) once it lands on [PyPI](https://pypi.org/project/nxtg-atlas/), or a `git+...` install spec to pin a fork. |
+| `atlas-version` | `latest` | `latest` installs the newest [`nxtg-atlas`](https://pypi.org/project/nxtg-atlas/) from PyPI. Pass a pinned PyPI version (e.g. `0.3.0`) or a `git+...` spec to pin a fork. |
 | `comment` | `true` | Set `false` for CI-gate-only mode (no PR comment). |
 | `github-token` | `${{ github.token }}` | Token used to post PR comments. |
 
