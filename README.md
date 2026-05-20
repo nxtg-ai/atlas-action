@@ -83,4 +83,4 @@ The action:
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT — see [LICENSE](./LICENSE). ❤️
