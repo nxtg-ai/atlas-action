@@ -19,7 +19,7 @@ inputs:
     required: false
     default: '3.11'
   atlas-version:
-    description: 'nxtg-atlas version. Use "latest" (installs from git tag v0.3.0) or pin a PyPI version (e.g. "0.3.0" once published).'
+    description: 'nxtg-atlas version. Use "latest" (installs the newest PyPI release) or pin a version (e.g. "0.3.2").'
     required: false
     default: 'latest'
   comment:
